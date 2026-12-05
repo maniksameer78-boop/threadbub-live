@@ -14,12 +14,31 @@ class DatabaseSync {
     this.filename = filename
     const data = existsSync(filename) ? readFileSync(filename) : undefined
     this.database = new SQL.Database(data ? new Uint8Array(data) : undefined)
+    this.inTransaction = false
   }
   save() {
     writeFileSync(this.filename, Buffer.from(this.database.export()))
   }
   exec(source) {
-    this.database.exec(source)
+    const normalized = source.trim().toUpperCase()
+    if (/^BEGIN(?:\s+IMMEDIATE|\s+DEFERRED)?(?:\s*;)?$/.test(normalized)) {
+      if (!this.inTransaction) {
+        this.database.exec('BEGIN')
+        this.inTransaction = true
+      }
+    } else if (/^COMMIT(?:\s*;)?$/.test(normalized)) {
+      if (this.inTransaction) {
+        this.database.exec('COMMIT')
+        this.inTransaction = false
+      }
+    } else if (/^ROLLBACK(?:\s*;)?$/.test(normalized)) {
+      if (this.inTransaction) {
+        this.database.exec('ROLLBACK')
+        this.inTransaction = false
+      }
+    } else {
+      this.database.exec(source)
+    }
     this.save()
   }
   prepare(source) {
