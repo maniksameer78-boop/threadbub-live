@@ -1,11 +1,28 @@
 import express from 'express'
-import { DatabaseSync } from 'node:sqlite'
 import 'dotenv/config'
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import nodemailer from 'nodemailer'
 import { existsSync, mkdirSync } from 'node:fs'
+
+let DatabaseSync
+try {
+  ;({ DatabaseSync } = await import('node:sqlite'))
+} catch {
+  const { default: BetterSqlite3 } = await import('better-sqlite3')
+  DatabaseSync = class DatabaseSyncFallback {
+    constructor(filename) {
+      this.database = new BetterSqlite3(filename)
+    }
+    exec(source) {
+      return this.database.exec(source)
+    }
+    prepare(source) {
+      return this.database.prepare(source)
+    }
+  }
+}
 
 const app = express()
 const port = Number(process.env.PORT) || 5000
