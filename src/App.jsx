@@ -996,9 +996,27 @@ export default function App() {
               <p className="mt-2 max-w-md text-sm leading-6 text-slate-600">
                 {storeInfo.aboutUs || t('Browse and order hoodies in different colors and sizes at THREADBUB.')}
               </p>
-              <div className="mt-2 text-[8px] leading-3 text-slate-500">
-                <p>Crafted with passion by [Sameer manik &amp; Sameer singroli]</p>
-                <p>Crafted by [Ravina gurjar]</p>
+              <div className="mt-3 text-xs leading-5 text-slate-600">
+                <p>Built together by</p>
+                <p className="mt-1 flex flex-wrap items-center gap-x-2">
+                  <a
+                    href="https://github.com/maniksameer78-boop"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline underline-offset-2 hover:text-slate-900"
+                  >
+                    @maniksameer78-boop
+                  </a>
+                  <span>&amp;</span>
+                  <a
+                    href="https://github.com/ravinagurjar3187-del"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline underline-offset-2 hover:text-slate-900"
+                  >
+                    @ravinagurjar3187-del
+                  </a>
+                </p>
               </div>
             </section>
             <section id="contact" className="scroll-mt-40">
@@ -1750,9 +1768,27 @@ export default function App() {
               <p className="mt-2 text-sm text-slate-600">
                 {storeInfo.aboutUs || t('Browse and order hoodies in different colors and sizes at THREADBUB.')}
               </p>
-              <div className="mt-2 text-[8px] leading-3 text-slate-500">
-                <p>Crafted with passion by [Sameer manik &amp; Sameer singroli]</p>
-                <p>Crafted by [Ravina gurjar]</p>
+              <div className="mt-3 text-xs leading-5 text-slate-600">
+                <p>Built together by</p>
+                <p className="mt-1 flex flex-wrap items-center gap-x-2">
+                  <a
+                    href="https://github.com/maniksameer78-boop"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline underline-offset-2 hover:text-slate-900"
+                  >
+                    @maniksameer78-boop
+                  </a>
+                  <span>&amp;</span>
+                  <a
+                    href="https://github.com/ravinagurjar3187-del"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline underline-offset-2 hover:text-slate-900"
+                  >
+                    @ravinagurjar3187-del
+                  </a>
+                </p>
               </div>
             </details>
 
