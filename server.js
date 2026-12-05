@@ -4,9 +4,58 @@ import { createHmac, randomInt, timingSafeEqual } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import nodemailer from 'nodemailer'
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import initSqlJs from 'sql.js'
 
-const { DatabaseSync } = await import('node:sqlite')
+const SQL = await initSqlJs()
+
+class DatabaseSync {
+  constructor(filename) {
+    this.filename = filename
+    const data = existsSync(filename) ? readFileSync(filename) : undefined
+    this.database = new SQL.Database(data ? new Uint8Array(data) : undefined)
+  }
+  save() {
+    writeFileSync(this.filename, Buffer.from(this.database.export()))
+  }
+  exec(source) {
+    this.database.exec(source)
+    this.save()
+  }
+  prepare(source) {
+    const database = this.database
+    const filename = this.filename
+    return {
+      run(...parameters) {
+        const statement = database.prepare(source)
+        statement.bind(parameters)
+        while (statement.step()) {}
+        statement.free()
+        const changes = database.getRowsModified()
+        const row = database.exec('SELECT last_insert_rowid() AS id')
+        const lastInsertRowid = row[0]?.values[0]?.[0] ?? 0
+        writeFileSync(filename, Buffer.from(database.export()))
+        return { changes, lastInsertRowid }
+      },
+      get(...parameters) {
+        const statement = database.prepare(source)
+        statement.bind(parameters)
+        const found = statement.step()
+        const result = found ? statement.getAsObject() : undefined
+        statement.free()
+        return result
+      },
+      all(...parameters) {
+        const statement = database.prepare(source)
+        statement.bind(parameters)
+        const rows = []
+        while (statement.step()) rows.push(statement.getAsObject())
+        statement.free()
+        return rows
+      },
+    }
+  }
+}
 
 const app = express()
 const port = Number(process.env.PORT) || 5000
