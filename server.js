@@ -492,7 +492,12 @@ app.post('/api/auth/send-otp', async (request, response) => {
     response.status(503).json({ message: 'JWT_SECRET is not configured.' })
     return
   }
-  if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
+  const hasResend = Boolean(process.env.RESEND_API_KEY)
+  const hasSmtp =
+    process.env.SMTP_HOST &&
+    process.env.SMTP_USER &&
+    process.env.SMTP_PASS
+  if (!hasResend && !hasSmtp) {
     response.status(503).json({ message: 'Email delivery is not configured.' })
     return
   }
@@ -565,26 +570,54 @@ app.post('/api/auth/send-otp', async (request, response) => {
   }
 
   try {
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: Number(process.env.SMTP_PORT) || 587,
-      secure: process.env.SMTP_SECURE === 'true',
-      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-    })
-    await transporter.sendMail({
-      from: process.env.EMAIL_FROM || process.env.SMTP_FROM || process.env.SMTP_USER,
-      to: email,
-      subject: 'THREADBUB email verification OTP',
-      text: `Your THREADBUB verification code is ${otp}. It expires in 5 minutes.`,
-      html: `
-        <div style="font-family:Arial,sans-serif">
-          <h2>THREADBUB email verification</h2>
-          <p>Use this verification code:</p>
-          <p style="font-size:28px;font-weight:bold;letter-spacing:6px">${otp}</p>
-          <p>This code expires in 5 minutes.</p>
-        </div>
-      `,
-    })
+    if (hasResend) {
+      const resendResponse = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: process.env.RESEND_FROM || 'THREADBUB <onboarding@resend.dev>',
+          to: [email],
+          subject: 'THREADBUB email verification OTP',
+          text: `Your THREADBUB verification code is ${otp}. It expires in 5 minutes.`,
+          html: `
+            <div style="font-family:Arial,sans-serif">
+              <h2>THREADBUB email verification</h2>
+              <p>Use this verification code:</p>
+              <p style="font-size:28px;font-weight:bold;letter-spacing:6px">${otp}</p>
+              <p>This code expires in 5 minutes.</p>
+            </div>
+          `,
+        }),
+      })
+      if (!resendResponse.ok) {
+        const resendError = await resendResponse.json().catch(() => null)
+        throw new Error(resendError?.message || `Resend rejected the email (${resendResponse.status}).`)
+      }
+    } else {
+      const transporter = nodemailer.createTransport({
+        host: process.env.SMTP_HOST,
+        port: Number(process.env.SMTP_PORT) || 587,
+        secure: process.env.SMTP_SECURE === 'true',
+        auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+      })
+      await transporter.sendMail({
+        from: process.env.EMAIL_FROM || process.env.SMTP_FROM || process.env.SMTP_USER,
+        to: email,
+        subject: 'THREADBUB email verification OTP',
+        text: `Your THREADBUB verification code is ${otp}. It expires in 5 minutes.`,
+        html: `
+          <div style="font-family:Arial,sans-serif">
+            <h2>THREADBUB email verification</h2>
+            <p>Use this verification code:</p>
+            <p style="font-size:28px;font-weight:bold;letter-spacing:6px">${otp}</p>
+            <p>This code expires in 5 minutes.</p>
+          </div>
+        `,
+      })
+    }
   } catch (error) {
     console.error('Could not send OTP email:', error.message)
     database.prepare(`
