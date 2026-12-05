@@ -492,22 +492,12 @@ app.post('/api/auth/send-otp', async (request, response) => {
     response.status(503).json({ message: 'JWT_SECRET is not configured.' })
     return
   }
-  const brevoApiKey = process.env.BREVO_API_KEY?.trim()
-  const brevoFromEmail = process.env.BREVO_FROM_EMAIL?.trim()
-  const hasBrevo = Boolean(brevoApiKey)
-  const hasResend = Boolean(process.env.RESEND_API_KEY)
   const hasSmtp = Boolean(
     process.env.SMTP_HOST &&
     process.env.SMTP_USER &&
     process.env.SMTP_PASS,
   )
-  if (hasBrevo && !brevoFromEmail) {
-    response.status(503).json({
-      message: 'BREVO_FROM_EMAIL is required when BREVO_API_KEY is set.',
-    })
-    return
-  }
-  if (!hasBrevo && !hasResend && !hasSmtp) {
+  if (!hasSmtp) {
     response.status(503).json({ message: 'Email delivery is not configured.' })
     return
   }
@@ -590,73 +580,23 @@ app.post('/api/auth/send-otp', async (request, response) => {
     </div>
   `
 
-  let deliveryProvider = 'smtp'
   try {
-    if (hasBrevo) {
-      deliveryProvider = 'Brevo'
-      const brevoResponse = await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        headers: {
-          'api-key': brevoApiKey,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          sender: {
-            email: brevoFromEmail,
-            name: process.env.BREVO_FROM_NAME?.trim() || 'THREADBUB',
-          },
-          to: [{ email }],
-          subject: emailSubject,
-          textContent: emailText,
-          htmlContent: emailHtml,
-        }),
-        signal: AbortSignal.timeout(10000),
-      })
-      if (!brevoResponse.ok) {
-        const brevoError = await brevoResponse.json().catch(() => null)
-        throw new Error(
-          brevoError?.message || `Brevo rejected the email (${brevoResponse.status}).`,
-        )
-      }
-    } else if (hasResend) {
-      deliveryProvider = 'Resend'
-      const resendResponse = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: process.env.RESEND_FROM || 'THREADBUB <onboarding@resend.dev>',
-          to: [email],
-          subject: emailSubject,
-          text: emailText,
-          html: emailHtml,
-        }),
-      })
-      if (!resendResponse.ok) {
-        const resendError = await resendResponse.json().catch(() => null)
-        throw new Error(resendError?.message || `Resend rejected the email (${resendResponse.status}).`)
-      }
-    } else {
-      deliveryProvider = 'SMTP'
-      const transporter = nodemailer.createTransport({
-        host: process.env.SMTP_HOST,
-        port: Number(process.env.SMTP_PORT) || 587,
-        secure: process.env.SMTP_SECURE === 'true',
-        auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-        connectionTimeout: 15000,
-        greetingTimeout: 15000,
-        socketTimeout: 15000,
-      })
-      await transporter.sendMail({
-        from: process.env.EMAIL_FROM || process.env.SMTP_FROM || process.env.SMTP_USER,
-        to: email,
-        subject: emailSubject,
-        text: emailText,
-        html: emailHtml,
-      })
-    }
+    const transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port: Number(process.env.SMTP_PORT) || 587,
+      secure: process.env.SMTP_SECURE === 'true',
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+      connectionTimeout: 15000,
+      greetingTimeout: 15000,
+      socketTimeout: 15000,
+    })
+    await transporter.sendMail({
+      from: process.env.EMAIL_FROM || process.env.SMTP_FROM || process.env.SMTP_USER,
+      to: email,
+      subject: emailSubject,
+      text: emailText,
+      html: emailHtml,
+    })
   } catch (error) {
     console.error('Could not send OTP email:', error.message)
     database.prepare(`
@@ -665,9 +605,7 @@ app.post('/api/auth/send-otp', async (request, response) => {
     const authenticationFailed =
       error.code === 'EAUTH' || error.responseCode === 535
     response.status(502).json({
-      message: deliveryProvider === 'Brevo'
-        ? 'Brevo could not send the email. Check the API key and verified sender address in Render.'
-        : authenticationFailed
+      message: authenticationFailed
         ? 'Gmail rejected the sender login. Check that SMTP_USER is the full Gmail address and SMTP_PASS is an App Password for that same account.'
         : 'Could not send OTP email.',
     })

@@ -31,15 +31,7 @@ EMAIL_FROM="Your Store <your-sender-gmail@gmail.com>"
 
 Use a Google **App Password**, not the normal Gmail password. `SMTP_USER` is the sender account; the OTP is sent to the customer's submitted email address. Restart the terminal launcher after changing `.env`.
 
-For Render, use Brevo's transactional email API instead of Gmail SMTP if SMTP connections time out. Create a Brevo API key, verify the sender email address in Brevo, and set these variables in the Render service's Environment settings:
-
-```dotenv
-BREVO_API_KEY=your_brevo_api_key
-BREVO_FROM_EMAIL=your_verified_sender@example.com
-BREVO_FROM_NAME=THREADBUB
-```
-
-When `BREVO_API_KEY` is set, the backend sends OTP email through Brevo over HTTPS. Keep the API key private and add it only as a server environment variable; do not use a `VITE_` variable or commit it to the repository.
+For Render, set the same `SMTP_*` values in the service's Environment settings. The hosting provider must allow outbound SMTP connections on the configured port; a connection timeout must be resolved by the host or network configuration, not by the OTP form.
 
 Customer email verification uses a cryptographically generated 6-digit OTP. The backend stores only an HMAC hash in SQLite and expires the OTP after 5 minutes. Each active OTP allows up to 5 resends. Three incorrect OTP attempts lock that email from login for 1 hour; the lockout is stored in SQLite and cannot be bypassed by requesting another OTP. A successful verification creates the customer account and logs the customer in. Set `OTP_HASH_SECRET` to a separate long random secret; if omitted, `JWT_SECRET` is used for OTP hashing.
 
