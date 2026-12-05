@@ -30,11 +30,14 @@ export default function OtpVerification({
     }
 
     setLoading(true)
+    const controller = new AbortController()
+    const timeoutId = window.setTimeout(() => controller.abort(), 25000)
     try {
       const response = await fetch('/api/auth/send-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: cleanEmail }),
+        signal: controller.signal,
       })
       const data = await response.json()
       if (!response.ok) {
@@ -43,8 +46,11 @@ export default function OtpVerification({
       setEmail(cleanEmail)
       setStep('OTP')
     } catch (requestError) {
-      setError(t(requestError.message || 'Could not send verification code.'))
+      setError(requestError.name === 'AbortError'
+        ? t('Email delivery timed out. Check the email provider settings.')
+        : t(requestError.message || 'Could not send verification code.'))
     } finally {
+      window.clearTimeout(timeoutId)
       setLoading(false)
     }
   }
