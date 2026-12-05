@@ -1,0 +1,1377 @@
+import React, { useEffect, useState } from 'react';
+
+const DEFAULT_HOODIE_PHOTO =
+  'https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=600&q=80';
+
+const INITIAL_PRODUCTS = [
+  {
+    id: 1,
+    name: 'Oversized Heavyweight Hoodie',
+    price: 1599,
+    stock: 35,
+    sizes: ['S', 'M', 'L', 'XL'],
+    variants: [
+      {
+        color: 'Midnight Black',
+        photos: [
+          'https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=600&q=80',
+          'https://images.unsplash.com/photo-1578768079052-aa76e52ff62e?auto=format&fit=crop&w=600&q=80',
+        ],
+      },
+      {
+        color: 'Sage Green',
+        photos: [
+          'https://images.unsplash.com/photo-1620799140408-edc6dcb6d633?auto=format&fit=crop&w=600&q=80',
+        ],
+      },
+    ],
+  },
+  {
+    id: 2,
+    name: 'Urban Fleece Street Hoodie',
+    price: 1699,
+    stock: 22,
+    sizes: ['S', 'M', 'L', 'XL'],
+    variants: [
+      {
+        color: 'Sage Green',
+        photos: [
+          'https://images.unsplash.com/photo-1620799140408-edc6dcb6d633?auto=format&fit=crop&w=600&q=80',
+        ],
+      },
+      {
+        color: 'Ivory Cream',
+        photos: [
+          'https://images.unsplash.com/photo-1578768079052-aa76e52ff62e?auto=format&fit=crop&w=600&q=80',
+        ],
+      },
+    ],
+  },
+];
+
+export default function App() {
+  const [activePanel, setActivePanel] = useState('store'); // 'store' | 'admin'
+
+  // Customer Gmail Auth
+  const [customer, setCustomer] = useState(() => {
+    const saved = localStorage.getItem('hoodie_customer');
+    return saved ? JSON.parse(saved) : null;
+  });
+  const [gmailInput, setGmailInput] = useState('');
+  const [emailOtp, setEmailOtp] = useState('');
+  const [isOtpStep, setIsOtpStep] = useState(false);
+  const [otpStatus, setOtpStatus] = useState('');
+  const [otpResendsRemaining, setOtpResendsRemaining] = useState(5);
+  const [isOtpRequestPending, setIsOtpRequestPending] = useState(false);
+  const [isOtpVerificationPending, setIsOtpVerificationPending] = useState(false);
+  const [isGmailModalOpen, setIsGmailModalOpen] = useState(false);
+
+  // Admin Passkey Auth
+  const [isAdminUnlocked, setIsAdminUnlocked] = useState(false);
+  const [adminUsername, setAdminUsername] = useState('sameer1');
+  const [passkey, setPasskey] = useState('');
+  const [apiKey, setApiKey] = useState('Ravina@11');
+  const [adminError, setAdminError] = useState('');
+  const [credentialUsername, setCredentialUsername] = useState('sameer1');
+  const [credentialPasskey, setCredentialPasskey] = useState('');
+  const [credentialApiKey, setCredentialApiKey] = useState('');
+
+  // Store Data
+  const [products, setProducts] = useState(() => {
+    const saved = localStorage.getItem('hoodie_products_v2');
+    return saved ? JSON.parse(saved) : INITIAL_PRODUCTS;
+  });
+
+  const [orders, setOrders] = useState(() => {
+    const saved = localStorage.getItem('hoodie_orders_v2');
+    return saved ? JSON.parse(saved) : [];
+  });
+
+  // Customer Selection State per productId: { colorIndex, photoIndex, size }
+  const [selections, setSelections] = useState({});
+  const [cart, setCart] = useState([]);
+  const [isCartOpen, setIsCartOpen] = useState(false);
+
+  // --- ADMIN NEW HOODIE FORM STATE (Multi-Color + Multi-Photo) ---
+  const [hoodieName, setHoodieName] = useState('');
+  const [hoodiePrice, setHoodiePrice] = useState('');
+  const [hoodieStock, setHoodieStock] = useState('25');
+  const [hoodieSizes, setHoodieSizes] = useState(['S', 'M', 'L', 'XL']);
+
+  const [variantsDraft, setVariantsDraft] = useState([
+    { color: 'Black', photos: [DEFAULT_HOODIE_PHOTO] },
+  ]);
+  const [activeDraftVariantIdx, setActiveDraftVariantIdx] = useState(0);
+  const [newColorName, setNewColorName] = useState('');
+  const [photoUrlInput, setPhotoUrlInput] = useState('');
+
+  useEffect(() => {
+    localStorage.setItem('hoodie_products_v2', JSON.stringify(products));
+  }, [products]);
+
+  useEffect(() => {
+    localStorage.setItem('hoodie_orders_v2', JSON.stringify(orders));
+  }, [orders]);
+
+  useEffect(() => {
+    if (customer) {
+      localStorage.setItem('hoodie_customer', JSON.stringify(customer));
+    } else {
+      localStorage.removeItem('hoodie_customer');
+    }
+  }, [customer]);
+
+  useEffect(() => {
+    const loadProducts = async () => {
+      try {
+        const response = await fetch('http://localhost:5000/api/products');
+        if (!response.ok) return;
+        const data = await response.json();
+        if (Array.isArray(data) && data.length > 0) {
+          setProducts(
+            data.map((product) => ({
+              ...product,
+              id: product._id || product.id,
+            })),
+          );
+        }
+      } catch {
+        // Keep the local demo catalog when MongoDB is not configured yet.
+      }
+    };
+    loadProducts();
+  }, []);
+
+  useEffect(() => {
+    if (!isAdminUnlocked) return;
+
+    const loadOrders = async () => {
+      try {
+        const token = localStorage.getItem('admin_token');
+        const response = await fetch('http://localhost:5000/api/admin/orders', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        if (Array.isArray(data)) {
+          setOrders(
+            data.map((order) => ({
+              ...order,
+              id: order.orderCode || order._id,
+              backendId: order._id,
+              customerEmail: order.customerEmail,
+              createdAt: order.createdAt
+                ? new Date(order.createdAt).toLocaleString('en-IN')
+                : '',
+            })),
+          );
+        }
+      } catch {
+        // Keep local order data available if the backend is offline.
+      }
+    };
+    loadOrders();
+  }, [isAdminUnlocked]);
+
+  // Helper to get current selection for a product card
+  const getProductSelection = (product) => {
+    const current = selections[product.id] || {};
+    const colorIdx =
+      typeof current.colorIndex === 'number' && product.variants[current.colorIndex]
+        ? current.colorIndex
+        : 0;
+    const activeVariant = product.variants[colorIdx] || {
+      color: 'Standard',
+      photos: [DEFAULT_HOODIE_PHOTO],
+    };
+    const photoList =
+      activeVariant.photos && activeVariant.photos.length > 0
+        ? activeVariant.photos
+        : [DEFAULT_HOODIE_PHOTO];
+    const photoIdx =
+      typeof current.photoIndex === 'number' && photoList[current.photoIndex]
+        ? current.photoIndex
+        : 0;
+    const availableSizes =
+      product.sizes && product.sizes.length > 0 ? product.sizes : ['S', 'M', 'L', 'XL'];
+    const size =
+      availableSizes.includes(current.size) ? current.size : availableSizes[0];
+
+    return {
+      colorIdx,
+      activeVariant,
+      photoList,
+      photoIdx,
+      activePhoto: photoList[photoIdx],
+      size,
+    };
+  };
+
+  // --- CUSTOMER HANDLERS ---
+  const requestCustomerOtp = async (email) => {
+    const response = await fetch('/api/auth/send-otp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      if (Number.isInteger(data.resendsRemaining)) {
+        setOtpResendsRemaining(data.resendsRemaining);
+      }
+      setOtpStatus(data.message || 'Could not send OTP.');
+      return false;
+    }
+
+    setOtpResendsRemaining(data.resendsRemaining ?? 5);
+    setEmailOtp('');
+    setOtpStatus('OTP sent successfully.');
+    return true;
+  };
+
+  const handleGmailSubmit = async (e) => {
+    e.preventDefault();
+    const clean = gmailInput.trim().toLowerCase();
+    if (!clean.endsWith('@gmail.com')) {
+      setOtpStatus('Kripya valid @gmail.com address daalein.');
+      return;
+    }
+    setIsOtpRequestPending(true);
+    try {
+      if (await requestCustomerOtp(clean)) setIsOtpStep(true);
+    } catch {
+      setOtpStatus('Backend server chalana zaroori hai.');
+    } finally {
+      setIsOtpRequestPending(false);
+    }
+  };
+
+  const handleOtpResend = async () => {
+    setIsOtpRequestPending(true);
+    try {
+      await requestCustomerOtp(gmailInput.trim().toLowerCase());
+    } catch {
+      setOtpStatus('Backend server chalana zaroori hai.');
+    } finally {
+      setIsOtpRequestPending(false);
+    }
+  };
+
+  const handleOtpVerify = async (e) => {
+    e.preventDefault();
+    setIsOtpVerificationPending(true);
+    try {
+      const response = await fetch('/api/auth/verify-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: gmailInput.trim().toLowerCase(),
+          otp: emailOtp.trim(),
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.token) {
+        setOtpStatus(data.message || 'OTP verify nahi ho paya.');
+        return;
+      }
+      localStorage.setItem('customer_token', data.token);
+      setCustomer({ email: data.email, address: '' });
+      setGmailInput('');
+      setEmailOtp('');
+      setIsOtpStep(false);
+      setOtpStatus('');
+      setIsGmailModalOpen(false);
+    } catch {
+      setOtpStatus('OTP verify nahi ho paya.');
+    } finally {
+      setIsOtpVerificationPending(false);
+    }
+  };
+
+  const handleAddToCart = (product) => {
+    const { activeVariant, activePhoto, size } = getProductSelection(product);
+    const chosenColor = activeVariant.color;
+
+    setCart((prev) => {
+      const idx = prev.findIndex(
+        (item) =>
+          item.id === product.id &&
+          item.color === chosenColor &&
+          item.size === size
+      );
+      if (idx > -1) {
+        const copy = [...prev];
+        copy[idx].qty += 1;
+        return copy;
+      }
+      return [
+        ...prev,
+        {
+          id: product.id,
+          name: product.name,
+          price: product.price,
+          color: chosenColor,
+          size,
+          image: activePhoto,
+          qty: 1,
+        },
+      ];
+    });
+    setIsCartOpen(true);
+  };
+
+  const updateCartQty = (idx, delta) => {
+    setCart((prev) =>
+      prev
+        .map((item, i) => (i === idx ? { ...item, qty: item.qty + delta } : item))
+        .filter((item) => item.qty > 0)
+    );
+  };
+
+  const placeOrder = async () => {
+    if (!customer) {
+      setIsGmailModalOpen(true);
+      return;
+    }
+    if (cart.length === 0) return;
+
+    const total = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+    const order = {
+      id: `HD-${Math.floor(10000 + Math.random() * 90000)}`,
+      customerEmail: customer.email,
+      items: cart,
+      total,
+      status: 'Pending',
+      createdAt: new Date().toLocaleString('en-IN'),
+    };
+
+    const customerToken = localStorage.getItem('customer_token');
+    if (customerToken) {
+      try {
+        const response = await fetch('http://localhost:5000/api/orders', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${customerToken}`,
+          },
+          body: JSON.stringify({ items: cart }),
+        });
+        if (response.ok) {
+          const savedOrder = await response.json();
+          setOrders((prev) => [
+            {
+              ...savedOrder,
+              id: savedOrder.orderCode || savedOrder._id,
+              backendId: savedOrder._id,
+              customerEmail: savedOrder.customerEmail,
+              createdAt: new Date(savedOrder.createdAt).toLocaleString('en-IN'),
+            },
+            ...prev,
+          ]);
+        } else {
+          setOrders((prev) => [order, ...prev]);
+        }
+      } catch {
+        setOrders((prev) => [order, ...prev]);
+      }
+    } else {
+      setOrders((prev) => [order, ...prev]);
+    }
+    setCart([]);
+    setIsCartOpen(false);
+    alert(`Order confirm ho gaya! Order ID: ${order.id}`);
+  };
+
+  // --- ADMIN PASSKEY & VARIANT/PHOTO HANDLERS ---
+  const handlePasskeyLogin = async (e) => {
+    e.preventDefault();
+
+    try {
+      const res = await fetch('http://localhost:5000/api/admin/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: adminUsername.trim(),
+          passkey: passkey.trim(),
+          apiKey: apiKey.trim(),
+        }),
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.token) {
+        setAdminError(data.message || 'Galat Passkey!');
+        return;
+      }
+
+      localStorage.setItem('admin_token', data.token);
+      setIsAdminUnlocked(true);
+      setAdminError('');
+      setPasskey('');
+      setApiKey('');
+    } catch {
+      setAdminError('Backend se connect nahi ho pa raha. Server 5000 port par check karein.');
+    }
+  };
+
+  const handleUpdateCredentials = async (e) => {
+    e.preventDefault();
+    try {
+      const token = localStorage.getItem('admin_token');
+      const response = await fetch('http://localhost:5000/api/admin/credentials', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          username: credentialUsername.trim(),
+          passkey: credentialPasskey.trim(),
+          apiKey: credentialApiKey.trim(),
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        alert(data.message || 'Credentials update nahi hui.');
+        return;
+      }
+      alert(data.message);
+      setCredentialPasskey('');
+      setCredentialApiKey('');
+      setIsAdminUnlocked(false);
+    } catch {
+      alert('Backend se connect nahi ho pa raha.');
+    }
+  };
+
+  const handleAddColorVariant = () => {
+    const trimmed = newColorName.trim();
+    if (!trimmed) return;
+    const exists = variantsDraft.some(
+      (v) => v.color.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (exists) {
+      alert('Ye color pehle se add hai.');
+      return;
+    }
+    const next = [...variantsDraft, { color: trimmed, photos: [DEFAULT_HOODIE_PHOTO] }];
+    setVariantsDraft(next);
+    setActiveDraftVariantIdx(next.length - 1);
+    setNewColorName('');
+  };
+
+  const handleRemoveColorVariant = (idxToRemove) => {
+    if (variantsDraft.length <= 1) {
+      alert('Kam se kam ek color variant hona zaroori hai.');
+      return;
+    }
+    const next = variantsDraft.filter((_, idx) => idx !== idxToRemove);
+    setVariantsDraft(next);
+    setActiveDraftVariantIdx(0);
+  };
+
+  const handleAddPhotoUrl = () => {
+    const cleanUrl = photoUrlInput.trim();
+    if (!cleanUrl) return;
+    setVariantsDraft((prev) =>
+      prev.map((variant, idx) =>
+        idx === activeDraftVariantIdx
+          ? { ...variant, photos: [...variant.photos, cleanUrl] }
+          : variant
+      )
+    );
+    setPhotoUrlInput('');
+  };
+
+  const handleUploadPhotoFiles = (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    files.forEach((file) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setVariantsDraft((prev) =>
+            prev.map((variant, idx) =>
+              idx === activeDraftVariantIdx
+                ? { ...variant, photos: [...variant.photos, reader.result] }
+                : variant
+            )
+          );
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+    e.target.value = '';
+  };
+
+  const handleRemovePhoto = (photoIdxToRemove) => {
+    setVariantsDraft((prev) =>
+      prev.map((variant, idx) => {
+        if (idx !== activeDraftVariantIdx) return variant;
+        const filtered = variant.photos.filter((_, pIdx) => pIdx !== photoIdxToRemove);
+        return {
+          ...variant,
+          photos: filtered.length > 0 ? filtered : [DEFAULT_HOODIE_PHOTO],
+        };
+      })
+    );
+  };
+
+  const handlePublishHoodie = async (e) => {
+    e.preventDefault();
+    if (!hoodieName.trim() || !hoodiePrice) return;
+    if (hoodieSizes.length === 0) {
+      alert('Kam se kam ek size select karein.');
+      return;
+    }
+
+    const cleanVariants = variantsDraft.map((v) => ({
+      color: v.color.trim() || 'Classic',
+      photos: v.photos.length > 0 ? v.photos : [DEFAULT_HOODIE_PHOTO],
+    }));
+
+    const newItem = {
+      id: Date.now(),
+      name: hoodieName.trim(),
+      price: Number(hoodiePrice),
+      stock: Number(hoodieStock) || 20,
+      sizes: hoodieSizes,
+      variants: cleanVariants,
+    };
+
+    try {
+      const token = localStorage.getItem('admin_token');
+      const response = await fetch('http://localhost:5000/api/products', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(newItem),
+      });
+      if (response.ok) {
+        const savedProduct = await response.json();
+        setProducts((prev) => [
+          { ...savedProduct, id: savedProduct._id || savedProduct.id },
+          ...prev,
+        ]);
+      } else {
+        setProducts((prev) => [newItem, ...prev]);
+        alert('MongoDB/backend unavailable: hoodie local store mein add ki gayi.');
+        return;
+      }
+    } catch {
+      setProducts((prev) => [newItem, ...prev]);
+      alert('Backend offline: hoodie local store mein add ki gayi.');
+      return;
+    }
+    setHoodieName('');
+    setHoodiePrice('');
+    setHoodieStock('25');
+    setHoodieSizes(['S', 'M', 'L', 'XL']);
+    setVariantsDraft([{ color: 'Black', photos: [DEFAULT_HOODIE_PHOTO] }]);
+    setActiveDraftVariantIdx(0);
+    alert('Nayi hoodie multi-color aur photos ke saath store mein add ho gayi!');
+  };
+
+  const handleOrderStatusChange = async (orderId, backendId, nextStatus) => {
+    const token = localStorage.getItem('admin_token');
+    if (backendId) {
+      try {
+        await fetch(`http://localhost:5000/api/admin/orders/${backendId}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ status: nextStatus }),
+        });
+      } catch {
+        // Update local state even when the backend is temporarily offline.
+      }
+    }
+    setOrders((prev) =>
+      prev.map((ord) => (ord.id === orderId ? { ...ord, status: nextStatus } : ord))
+    );
+  };
+
+  const currentDraftVariant = variantsDraft[activeDraftVariantIdx] || variantsDraft[0];
+  const cartCount = cart.reduce((sum, item) => sum + item.qty, 0);
+  const cartTotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+  const myOrders = customer
+    ? orders.filter((ord) => ord.customerEmail === customer.email)
+    : [];
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      {/* HEADER */}
+      <header className="sticky top-0 z-30 bg-white border-b border-slate-200">
+        <div className="max-w-6xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <span className="text-xl font-black tracking-tight">
+            THREAD<span className="text-indigo-600">BUB</span>
+          </span>
+
+          <nav className="flex items-center gap-2 bg-slate-100 p-1 rounded-xl">
+            <button
+              onClick={() => setActivePanel('store')}
+              className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition ${
+                activePanel === 'store'
+                  ? 'bg-white text-indigo-600 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Customer Panel
+            </button>
+            <button
+              onClick={() => setActivePanel('admin')}
+              className={`px-3.5 py-1.5 rounded-lg text-sm font-semibold transition ${
+                activePanel === 'admin'
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Admin Panel
+            </button>
+          </nav>
+
+          {activePanel === 'store' && (
+            <div className="flex items-center gap-2.5">
+              {customer ? (
+                <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl text-xs">
+                  <span className="font-semibold text-emerald-900">{customer.email}</span>
+                  <button
+                    onClick={() => {
+                      setCustomer(null);
+                      localStorage.removeItem('customer_token');
+                    }}
+                    className="text-rose-600 font-medium hover:underline"
+                  >
+                    Logout
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={() => setIsGmailModalOpen(true)}
+                  className="px-3.5 py-1.5 rounded-xl text-sm font-semibold border border-slate-300 bg-white hover:bg-slate-50"
+                >
+                  Gmail Login
+                </button>
+              )}
+
+              <button
+                onClick={() => setIsCartOpen(true)}
+                className="px-3.5 py-1.5 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700"
+              >
+                Cart ({cartCount})
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
+
+      {/* ==================== CUSTOMER PANEL ==================== */}
+      {activePanel === 'store' && (
+        <main className="max-w-6xl mx-auto px-4 py-8 space-y-12">
+          <section>
+            <div className="mb-6">
+              <h1 className="text-3xl font-extrabold text-slate-900">Hoodies Collection</h1>
+              <p className="text-slate-600 mt-1">
+                Har hoodie ke alag colors aur photos dekhein, size chunein, aur Gmail login se order karein.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {products.map((product) => {
+                const {
+                  colorIdx,
+                  activeVariant,
+                  photoList,
+                  photoIdx,
+                  activePhoto,
+                  size,
+                } = getProductSelection(product);
+
+                return (
+                  <article
+                    key={product.id}
+                    className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm flex flex-col"
+                  >
+                    {/* Main Image + Multi-Photo Thumbnails */}
+                    <div className="relative bg-slate-100">
+                      <img
+                        src={activePhoto}
+                        alt={`${product.name} - ${activeVariant.color}`}
+                        className="w-full h-64 object-cover"
+                      />
+                      {photoList.length > 1 && (
+                        <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 flex gap-1.5 bg-slate-900/60 px-2.5 py-1.5 rounded-full">
+                          {photoList.map((pUrl, pIdx) => (
+                            <button
+                              key={pIdx}
+                              type="button"
+                              onClick={() =>
+                                setSelections((prev) => ({
+                                  ...prev,
+                                  [product.id]: {
+                                    colorIndex: colorIdx,
+                                    photoIndex: pIdx,
+                                    size,
+                                  },
+                                }))
+                              }
+                              className={`w-2.5 h-2.5 rounded-full transition ${
+                                photoIdx === pIdx ? 'bg-white scale-110' : 'bg-white/40'
+                              }`}
+                              aria-label={`Photo ${pIdx + 1}`}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="p-5 flex-1 flex flex-col justify-between">
+                      <div>
+                        <div className="flex items-center justify-between text-xs font-semibold">
+                          <span className="text-indigo-600 uppercase">
+                            {activeVariant.color}
+                          </span>
+                          <span className="text-slate-500">Stock: {product.stock}</span>
+                        </div>
+
+                        <h2 className="text-lg font-bold text-slate-900 mt-1">
+                          {product.name}
+                        </h2>
+                        <p className="text-xl font-black text-slate-900 mt-2">
+                          ₹{product.price}
+                        </p>
+
+                        {/* Available Colors for This Hoodie */}
+                        <div className="mt-4">
+                          <p className="text-xs font-medium text-slate-500 mb-1.5">
+                            Available Colors ({product.variants.length})
+                          </p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {product.variants.map((variant, vIdx) => (
+                              <button
+                                key={`${variant.color}-${vIdx}`}
+                                type="button"
+                                onClick={() =>
+                                  setSelections((prev) => ({
+                                    ...prev,
+                                    [product.id]: {
+                                      colorIndex: vIdx,
+                                      photoIndex: 0,
+                                      size,
+                                    },
+                                  }))
+                                }
+                                className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition ${
+                                  colorIdx === vIdx
+                                    ? 'bg-indigo-600 text-white border-indigo-600'
+                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400'
+                                }`}
+                              >
+                                {variant.color}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Size Selector */}
+                        <div className="mt-4">
+                          <p className="text-xs font-medium text-slate-500 mb-1.5">
+                            Select Size
+                          </p>
+                          <div className="flex gap-2">
+                            {(product.sizes && product.sizes.length > 0
+                              ? product.sizes
+                              : ['S', 'M', 'L', 'XL']
+                            ).map((sz) => (
+                              <button
+                                key={sz}
+                                type="button"
+                                onClick={() =>
+                                  setSelections((prev) => ({
+                                    ...prev,
+                                    [product.id]: {
+                                      colorIndex: colorIdx,
+                                      photoIndex: photoIdx,
+                                      size: sz,
+                                    },
+                                  }))
+                                }
+                                className={`w-9 h-9 rounded-lg text-xs font-bold border transition ${
+                                  size === sz
+                                    ? 'bg-slate-900 text-white border-slate-900'
+                                    : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
+                                }`}
+                              >
+                                {sz}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleAddToCart(product)}
+                        className="mt-6 w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition"
+                      >
+                        Add to Cart ({activeVariant.color} • {size})
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Customer Orders */}
+          {customer && (
+            <section className="bg-white rounded-2xl border border-slate-200 p-6">
+              <h2 className="text-lg font-bold text-slate-900 mb-4">
+                My Orders ({customer.email})
+              </h2>
+              {myOrders.length === 0 ? (
+                <p className="text-sm text-slate-500">Abhi tak koi order nahi kiya gaya.</p>
+              ) : (
+                <div className="space-y-3">
+                  {myOrders.map((ord) => (
+                    <div
+                      key={ord.id}
+                      className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-sm"
+                    >
+                      <div>
+                        <p className="font-bold text-slate-900">
+                          Order #{ord.id} • ₹{ord.total}
+                        </p>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {ord.items
+                            .map((i) => `${i.name} (${i.color}, ${i.size}) x${i.qty}`)
+                            .join(', ')}
+                        </p>
+                      </div>
+                      <span className="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800">
+                        {ord.status}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+        </main>
+      )}
+
+      {/* ==================== ADMIN PANEL ==================== */}
+      {activePanel === 'admin' && (
+        <main className="max-w-6xl mx-auto px-4 py-10">
+          {!isAdminUnlocked ? (
+            <div className="max-w-md mx-auto bg-white p-8 rounded-2xl border border-slate-200 shadow-sm">
+              <h1 className="text-2xl font-extrabold text-slate-900">Admin Login</h1>
+              <p className="text-sm text-slate-600 mt-1">
+                Admin panel kholne ke liye username, password aur API key enter karein.
+              </p>
+
+              <form onSubmit={handlePasskeyLogin} className="mt-6 space-y-4">
+                <div>
+                  <label className="block text-sm font-semibold text-slate-700">
+                    Username
+                  </label>
+                  <input
+                    type="text"
+                    value={adminUsername}
+                    onChange={(e) => setAdminUsername(e.target.value)}
+                    placeholder="Enter username"
+                    className="mt-1.5 w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-slate-900 outline-none"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-slate-700">
+                    Passkey
+                  </label>
+                  <input
+                    type="password"
+                    value={passkey}
+                    onChange={(e) => setPasskey(e.target.value)}
+                    placeholder="Enter password"
+                    className="mt-1.5 w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-slate-900 outline-none"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-slate-700">
+                    API Key
+                  </label>
+                  <input
+                    type="password"
+                    value={apiKey}
+                    onChange={(e) => setApiKey(e.target.value)}
+                    placeholder="Enter API key"
+                    className="mt-1.5 w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-slate-900 outline-none"
+                    required
+                  />
+                </div>
+                {adminError && (
+                  <p className="text-xs font-medium text-rose-600">{adminError}</p>
+                )}
+                <button
+                  type="submit"
+                  className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm"
+                >
+                  Unlock Admin Panel
+                </button>
+              </form>
+            </div>
+          ) : (
+            <div className="space-y-8">
+              <div className="bg-white p-5 rounded-2xl border border-slate-200 flex items-center justify-between">
+                <div>
+                  <h1 className="text-xl font-extrabold text-slate-900">Admin Dashboard</h1>
+                  <p className="text-xs text-slate-500">
+                    Ek hoodie ke multiple colors aur photos add karein ya orders manage karein
+                  </p>
+                </div>
+                <button
+                  onClick={() => setIsAdminUnlocked(false)}
+                  className="px-4 py-2 rounded-xl text-xs font-semibold bg-rose-50 text-rose-600 hover:bg-rose-100"
+                >
+                  Lock Admin
+                </button>
+              </div>
+
+              <form
+                onSubmit={handleUpdateCredentials}
+                className="bg-white p-5 rounded-2xl border border-slate-200 grid grid-cols-1 md:grid-cols-4 gap-3 items-end"
+              >
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">Admin Username</label>
+                  <input
+                    type="text"
+                    value={credentialUsername}
+                    onChange={(e) => setCredentialUsername(e.target.value)}
+                    className="mt-1.5 w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">New Password</label>
+                  <input
+                    type="password"
+                    value={credentialPasskey}
+                    onChange={(e) => setCredentialPasskey(e.target.value)}
+                    placeholder="New password"
+                    className="mt-1.5 w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">New API Key</label>
+                  <input
+                    type="password"
+                    value={credentialApiKey}
+                    onChange={(e) => setCredentialApiKey(e.target.value)}
+                    placeholder="New API key"
+                    className="mt-1.5 w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                    required
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold"
+                >
+                  Update Credentials
+                </button>
+              </form>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Add Hoodie with Multiple Colors & Photos */}
+                <form
+                  onSubmit={handlePublishHoodie}
+                  className="bg-white p-6 rounded-2xl border border-slate-200 space-y-4"
+                >
+                  <h2 className="text-lg font-bold text-slate-900">
+                    Add Hoodie (Colors & Photos)
+                  </h2>
+
+                  <input
+                    type="text"
+                    placeholder="Hoodie Name (e.g. Heavyweight Drop Shoulder Hoodie)"
+                    value={hoodieName}
+                    onChange={(e) => setHoodieName(e.target.value)}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
+                    required
+                  />
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <input
+                      type="number"
+                      placeholder="Price (₹)"
+                      value={hoodiePrice}
+                      onChange={(e) => setHoodiePrice(e.target.value)}
+                      className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
+                      min="1"
+                      required
+                    />
+                    <input
+                      type="number"
+                      placeholder="Stock"
+                      value={hoodieStock}
+                      onChange={(e) => setHoodieStock(e.target.value)}
+                      className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
+                      min="0"
+                    />
+                  </div>
+
+                  <div>
+                    <p className="text-sm font-semibold text-slate-700 mb-2">
+                      Available Sizes
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {['S', 'M', 'L', 'XL', 'XXL'].map((sizeOption) => (
+                        <label
+                          key={sizeOption}
+                          className={`px-3 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
+                            hoodieSizes.includes(sizeOption)
+                              ? 'bg-slate-900 text-white border-slate-900'
+                              : 'bg-white text-slate-700 border-slate-300'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={hoodieSizes.includes(sizeOption)}
+                            onChange={(e) =>
+                              setHoodieSizes((prev) =>
+                                e.target.checked
+                                  ? [...prev, sizeOption]
+                                  : prev.filter((size) => size !== sizeOption)
+                              )
+                            }
+                            className="sr-only"
+                          />
+                          {sizeOption}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="border-t border-slate-200 pt-4">
+                    <p className="text-sm font-semibold text-slate-700 mb-2">Color Variants</p>
+                    <div className="flex flex-wrap gap-2">
+                      {variantsDraft.map((variant, idx) => (
+                        <button
+                          key={`${variant.color}-${idx}`}
+                          type="button"
+                          onClick={() => setActiveDraftVariantIdx(idx)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
+                            activeDraftVariantIdx === idx
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : 'bg-white text-slate-700 border-slate-300'
+                          }`}
+                        >
+                          {variant.color}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="flex gap-2 mt-3">
+                      <input
+                        type="text"
+                        placeholder="New color name"
+                        value={newColorName}
+                        onChange={(e) => setNewColorName(e.target.value)}
+                        className="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddColorVariant}
+                        className="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold"
+                      >
+                        Add Color
+                      </button>
+                    </div>
+                  </div>
+
+                  {currentDraftVariant && (
+                    <div className="border-t border-slate-200 pt-4">
+                      <div className="flex items-center justify-between mb-3">
+                        <p className="text-sm font-semibold text-slate-700">
+                          Photos for {currentDraftVariant.color}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveColorVariant(activeDraftVariantIdx)}
+                          className="text-xs font-semibold text-rose-600"
+                        >
+                          Remove Color
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                        {currentDraftVariant.photos.map((photo, photoIdx) => (
+                          <div key={`${photo}-${photoIdx}`} className="relative">
+                            <img
+                              src={photo}
+                              alt={`${currentDraftVariant.color} preview ${photoIdx + 1}`}
+                              className="w-full h-24 object-cover rounded-lg"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleRemovePhoto(photoIdx)}
+                              className="absolute top-1 right-1 w-6 h-6 rounded-full bg-white text-rose-600 text-xs font-bold shadow"
+                              aria-label="Remove photo"
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="flex gap-2 mt-3">
+                        <input
+                          type="url"
+                          placeholder="Photo URL"
+                          value={photoUrlInput}
+                          onChange={(e) => setPhotoUrlInput(e.target.value)}
+                          className="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 text-sm"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAddPhotoUrl}
+                          className="px-3.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
+                        >
+                          Add URL
+                        </button>
+                      </div>
+
+                      <input
+                        type="file"
+                        accept="image/*"
+                        multiple
+                        onChange={handleUploadPhotoFiles}
+                        className="mt-3 block w-full text-xs text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-xs file:font-semibold"
+                      />
+                    </div>
+                  )}
+
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold"
+                  >
+                    Publish Hoodie
+                  </button>
+                </form>
+
+                {/* Orders */}
+                <section className="bg-white p-6 rounded-2xl border border-slate-200">
+                  <h2 className="text-lg font-bold text-slate-900 mb-4">
+                    Customer Orders ({orders.length})
+                  </h2>
+                  {orders.length === 0 ? (
+                    <p className="text-sm text-slate-500">Abhi koi order nahi hai.</p>
+                  ) : (
+                    <div className="space-y-3 max-h-162.5 overflow-y-auto">
+                      {orders.map((ord) => (
+                        <div
+                          key={ord.id}
+                          className="p-4 rounded-xl bg-slate-50 border border-slate-200"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <p className="font-bold text-sm text-slate-900">
+                                #{ord.id} • ₹{ord.total}
+                              </p>
+                              <p className="text-xs text-slate-500">{ord.customerEmail}</p>
+                              <p className="text-xs text-slate-400 mt-0.5">{ord.createdAt}</p>
+                            </div>
+                            <select
+                              value={ord.status}
+                              onChange={(e) =>
+                                handleOrderStatusChange(ord.id, ord.backendId, e.target.value)
+                              }
+                              className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold"
+                            >
+                              <option>Pending</option>
+                              <option>Confirmed</option>
+                              <option>Shipped</option>
+                              <option>Delivered</option>
+                              <option>Cancelled</option>
+                            </select>
+                          </div>
+                          <p className="text-xs text-slate-600 mt-3">
+                            {ord.items
+                              .map((item) => `${item.name} (${item.color}, ${item.size}) x${item.qty}`)
+                              .join(', ')}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              </div>
+            </div>
+          )}
+        </main>
+      )}
+
+      {/* Gmail Login Modal */}
+      {isGmailModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4">
+          <form
+            onSubmit={isOtpStep ? handleOtpVerify : handleGmailSubmit}
+            className="w-full max-w-sm bg-white rounded-2xl p-6 shadow-xl"
+          >
+            <h2 className="text-xl font-bold text-slate-900">
+              {isOtpStep ? 'Verify Email' : 'Gmail Login'}
+            </h2>
+            {!isOtpStep ? (
+              <input
+                type="email"
+                value={gmailInput}
+                onChange={(e) => setGmailInput(e.target.value)}
+                placeholder="yourname@gmail.com"
+                className="mt-4 w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                required
+              />
+            ) : (
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={emailOtp}
+                onChange={(e) => setEmailOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="Enter 6-digit OTP"
+                className="mt-4 w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                required
+              />
+            )}
+            {otpStatus && (
+              <p className="mt-3 text-sm font-medium text-slate-600">{otpStatus}</p>
+            )}
+            <div className="flex gap-2 mt-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsGmailModalOpen(false);
+                  setIsOtpStep(false);
+                  setEmailOtp('');
+                  setOtpStatus('');
+                  setOtpResendsRemaining(5);
+                }}
+                className="flex-1 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isOtpRequestPending || isOtpVerificationPending}
+                className="flex-1 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold"
+              >
+                {isOtpStep
+                  ? isOtpVerificationPending ? 'Verifying...' : 'Verify OTP'
+                  : isOtpRequestPending ? 'Sending OTP...' : 'Send OTP'}
+              </button>
+            </div>
+            {isOtpStep && (
+              <button
+                type="button"
+                onClick={handleOtpResend}
+                disabled={isOtpRequestPending || isOtpVerificationPending || otpResendsRemaining <= 0}
+                className="mt-3 w-full py-2 text-sm font-semibold text-indigo-600 disabled:text-slate-400"
+              >
+                {isOtpRequestPending
+                  ? 'Sending OTP...'
+                  : `Resend OTP (${otpResendsRemaining} left)`}
+              </button>
+            )}
+          </form>
+        </div>
+      )}
+
+      {/* Cart Drawer */}
+      {isCartOpen && (
+        <div className="fixed inset-0 z-50">
+          <button
+            type="button"
+            onClick={() => setIsCartOpen(false)}
+            className="absolute inset-0 bg-slate-950/40"
+            aria-label="Close cart"
+          />
+          <aside className="absolute right-0 top-0 h-full w-full max-w-md bg-white shadow-xl p-5 flex flex-col">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-4">
+              <h2 className="text-xl font-bold text-slate-900">Your Cart ({cartCount})</h2>
+              <button
+                type="button"
+                onClick={() => setIsCartOpen(false)}
+                className="w-8 h-8 rounded-full bg-slate-100 text-slate-700"
+                aria-label="Close"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto py-4 space-y-3">
+              {cart.length === 0 ? (
+                <p className="text-sm text-slate-500">Cart khali hai.</p>
+              ) : (
+                cart.map((item, idx) => (
+                  <div
+                    key={`${item.id}-${item.color}-${item.size}-${idx}`}
+                    className="flex gap-3 p-3 rounded-xl border border-slate-200"
+                  >
+                    <img
+                      src={item.image}
+                      alt={item.name}
+                      className="w-20 h-20 rounded-lg object-cover"
+                    />
+                    <div className="flex-1">
+                      <p className="font-bold text-sm text-slate-900">{item.name}</p>
+                      <p className="text-xs text-slate-500">
+                        {item.color} • Size {item.size}
+                      </p>
+                      <p className="font-semibold text-sm mt-1">₹{item.price}</p>
+                      <div className="flex items-center gap-2 mt-2">
+                        <button
+                          type="button"
+                          onClick={() => updateCartQty(idx, -1)}
+                          className="w-7 h-7 rounded-lg bg-slate-100"
+                        >
+                          -
+                        </button>
+                        <span className="text-sm font-bold">{item.qty}</span>
+                        <button
+                          type="button"
+                          onClick={() => updateCartQty(idx, 1)}
+                          className="w-7 h-7 rounded-lg bg-slate-100"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="border-t border-slate-200 pt-4">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-sm font-semibold text-slate-600">Total</span>
+                <span className="text-xl font-black text-slate-900">₹{cartTotal}</span>
+              </div>
+              <button
+                type="button"
+                onClick={placeOrder}
+                disabled={cart.length === 0}
+                className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white font-semibold"
+              >
+                Place Order
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}

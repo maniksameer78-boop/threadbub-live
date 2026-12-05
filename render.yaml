@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: threadbub
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/status
+    envVars:
+      - key: NODE_VERSION
+        value: 22.12.0
+      - key: JWT_SECRET
+        generateValue: true
+      - key: OTP_HASH_SECRET
+        generateValue: true
+      - key: ADMIN_USERNAME
+        value: sameer1
+      - key: ADMIN_PASSKEY
+        generateValue: true
