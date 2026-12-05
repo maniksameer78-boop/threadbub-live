@@ -492,12 +492,21 @@ app.post('/api/auth/send-otp', async (request, response) => {
     response.status(503).json({ message: 'JWT_SECRET is not configured.' })
     return
   }
+  const resendApiKey = process.env.RESEND_API_KEY?.trim()
+  const resendFrom = process.env.RESEND_FROM?.trim()
+  const hasResend = Boolean(resendApiKey)
   const hasSmtp = Boolean(
     process.env.SMTP_HOST &&
     process.env.SMTP_USER &&
     process.env.SMTP_PASS,
   )
-  if (!hasSmtp) {
+  if (hasResend && !resendFrom) {
+    response.status(503).json({
+      message: 'RESEND_FROM is required when RESEND_API_KEY is set.',
+    })
+    return
+  }
+  if (!hasResend && !hasSmtp) {
     response.status(503).json({ message: 'Email delivery is not configured.' })
     return
   }
@@ -581,22 +590,46 @@ app.post('/api/auth/send-otp', async (request, response) => {
   `
 
   try {
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: Number(process.env.SMTP_PORT) || 587,
-      secure: process.env.SMTP_SECURE === 'true',
-      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-      connectionTimeout: 15000,
-      greetingTimeout: 15000,
-      socketTimeout: 15000,
-    })
-    await transporter.sendMail({
-      from: process.env.EMAIL_FROM || process.env.SMTP_FROM || process.env.SMTP_USER,
-      to: email,
-      subject: emailSubject,
-      text: emailText,
-      html: emailHtml,
-    })
+    if (hasResend) {
+      const resendResponse = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: resendFrom,
+          to: [email],
+          subject: emailSubject,
+          text: emailText,
+          html: emailHtml,
+        }),
+        signal: AbortSignal.timeout(10000),
+      })
+      if (!resendResponse.ok) {
+        const resendError = await resendResponse.json().catch(() => null)
+        throw new Error(
+          resendError?.message || `Resend rejected the email (${resendResponse.status}).`,
+        )
+      }
+    } else {
+      const transporter = nodemailer.createTransport({
+        host: process.env.SMTP_HOST,
+        port: Number(process.env.SMTP_PORT) || 587,
+        secure: process.env.SMTP_SECURE === 'true',
+        auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+        connectionTimeout: 15000,
+        greetingTimeout: 15000,
+        socketTimeout: 15000,
+      })
+      await transporter.sendMail({
+        from: process.env.EMAIL_FROM || process.env.SMTP_FROM || process.env.SMTP_USER,
+        to: email,
+        subject: emailSubject,
+        text: emailText,
+        html: emailHtml,
+      })
+    }
   } catch (error) {
     console.error('Could not send OTP email:', error.message)
     database.prepare(`
@@ -605,7 +638,9 @@ app.post('/api/auth/send-otp', async (request, response) => {
     const authenticationFailed =
       error.code === 'EAUTH' || error.responseCode === 535
     response.status(502).json({
-      message: authenticationFailed
+      message: hasResend
+        ? 'Resend could not send the email. Check the API key and verified sender address.'
+        : authenticationFailed
         ? 'Gmail rejected the sender login. Check that SMTP_USER is the full Gmail address and SMTP_PASS is an App Password for that same account.'
         : 'Could not send OTP email.',
     })

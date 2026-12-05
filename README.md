@@ -33,6 +33,8 @@ Use a Google **App Password**, not the normal Gmail password. `SMTP_USER` is the
 
 For Render, set the same `SMTP_*` values in the service's Environment settings. The hosting provider must allow outbound SMTP connections on the configured port; a connection timeout must be resolved by the host or network configuration, not by the OTP form.
 
+If Gmail SMTP times out on Render, configure Resend's email API instead by setting `RESEND_API_KEY` and `RESEND_FROM` in the Render service's Environment settings. `RESEND_FROM` must use a sender address on a domain verified in Resend. When `RESEND_API_KEY` is set, OTP emails use Resend over HTTPS instead of SMTP. Keep the API key private and never add it to frontend variables or commit it to the repository.
+
 Customer email verification uses a cryptographically generated 6-digit OTP. The backend stores only an HMAC hash in SQLite and expires the OTP after 5 minutes. Each active OTP allows up to 5 resends. Three incorrect OTP attempts lock that email from login for 1 hour; the lockout is stored in SQLite and cannot be bypassed by requesting another OTP. A successful verification creates the customer account and logs the customer in. Set `OTP_HASH_SECRET` to a separate long random secret; if omitted, `JWT_SECRET` is used for OTP hashing.
 
 ## Razorpay payments
