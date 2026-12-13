@@ -1761,6 +1761,21 @@ export default function App() {
               ))}
             </section>
 
+            <section className="space-y-3 rounded-xl border border-slate-200 p-4">
+              <h3 className="text-sm font-bold text-slate-900">
+                SIZE EXCHANGE POLICY – THREAD HUB
+              </h3>
+              <ul className="list-disc space-y-2 pl-5 text-sm leading-6 text-slate-600">
+                <li>Size exchange requests must be raised within 3 days of delivery.</li>
+                <li>Products must be unused, unwashed and in their original condition with all tags intact.</li>
+                <li>Only one-time size exchange is allowed per order.</li>
+                <li>Exchange is subject to size availability.</li>
+                <li>Shipping charges for size exchanges will be borne by the customer.</li>
+                <li>No refunds or returns for incorrect size selection.</li>
+                <li>Wrong or damaged products will be resolved by Thread Hub after verification.</li>
+              </ul>
+            </section>
+
             <details className="rounded-xl border border-slate-200 p-3">
               <summary className="cursor-pointer text-sm font-semibold text-slate-800">
                 {t('About Us')}
