@@ -1763,7 +1763,7 @@ export default function App() {
 
             <section className="space-y-3 rounded-xl border border-slate-200 p-4">
               <h3 className="text-sm font-bold text-slate-900">
-                SIZE EXCHANGE POLICY – THREAD HUB
+                RETURN & SIZE EXCHANGE POLICY – THREAD HUB
               </h3>
               <ul className="list-disc space-y-2 pl-5 text-sm leading-6 text-slate-600">
                 <li>Size exchange requests must be raised within 3 days of delivery.</li>
